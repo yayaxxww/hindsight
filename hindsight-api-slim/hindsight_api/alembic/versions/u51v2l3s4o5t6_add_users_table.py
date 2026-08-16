@@ -1,9 +1,14 @@
-"""Add the ``users`` table for user-level bank isolation.
+"""Add the ``users`` table for schema-per-user isolation.
 
-Each user owns one API key and one bank. The table is *global* (not
-bank-scoped): it lives in the tenant schema alongside ``banks`` but is read
-by the tenant extension (api-key → user lookup) and the operation validator
-(api-key → bank boundary), never by the memory engine's bank-scoped paths.
+Each user owns one API key and one PostgreSQL schema. The schema is the
+physical isolation boundary: every bank and memory unit a user creates lives
+inside their schema, and PostgreSQL's schema namespace makes cross-user access
+impossible at the database level. This mirrors the official
+``SupabaseTenantExtension`` design (schema-per-user), but authenticates via an
+API key against this table instead of a Supabase JWT.
+
+The table is *global* (provisioned once in the shared/control schema) and is
+read by the tenant extension (api-key → schema lookup).
 
 Revision ID: u51v2l3s4o5t6
 Revises: c4f7a91b2d38
@@ -28,7 +33,7 @@ def upgrade() -> None:
         sa.Column("username", sa.Text(), nullable=False),
         sa.Column("password_hash", sa.Text(), nullable=False),
         sa.Column("api_key", sa.Text(), nullable=False),
-        sa.Column("bank_id", sa.Text(), nullable=False),
+        sa.Column("schema_name", sa.Text(), nullable=False),
         sa.Column("role", sa.Text(), nullable=False, server_default=sa.text("'member'")),
         sa.Column(
             "created_at",
@@ -37,13 +42,13 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("username", name="uq_users_username"),
         sa.UniqueConstraint("api_key", name="uq_users_api_key"),
-        sa.UniqueConstraint("bank_id", name="uq_users_bank_id"),
+        sa.UniqueConstraint("schema_name", name="uq_users_schema_name"),
     )
     op.create_index("idx_users_api_key", "users", ["api_key"])
-    op.create_index("idx_users_bank_id", "users", ["bank_id"])
+    op.create_index("idx_users_schema_name", "users", ["schema_name"])
 
 
 def downgrade() -> None:
-    op.drop_index("idx_users_bank_id", table_name="users")
+    op.drop_index("idx_users_schema_name", table_name="users")
     op.drop_index("idx_users_api_key", table_name="users")
     op.drop_table("users")

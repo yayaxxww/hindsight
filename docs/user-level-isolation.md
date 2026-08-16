@@ -1,79 +1,92 @@
-# User-Level Bank Isolation
+# Schema-Per-User Isolation
 
-Strict one-user-one-bank isolation on top of a **single** Hindsight schema.
-Each user owns one API key and one bank; the key is what agents (Claude /
-Hermes / Codex) present to the data plane, and the bank is where all of that
-user's memories land. Cross-bank access is rejected at the operation level.
+Each user owns one API key and one **PostgreSQL schema**. The schema is the
+physical isolation boundary — every bank and memory unit a user creates lives
+inside their schema, and PostgreSQL's schema namespace makes cross-user access
+impossible at the database level. This mirrors the official
+`SupabaseTenantExtension` design (schema-per-user), but authenticates via an
+API key against the `users` table instead of a Supabase JWT.
 
-This is the *bank-level* isolation variant — the right granularity for "one
-bank per employee inside one company". For schema-per-user isolation (one
-PostgreSQL schema per tenant), see the built-in `SupabaseTenantExtension`.
+Suited to small-to-medium user populations (hundreds) on a single PostgreSQL
+instance. For large multi-tenant SaaS, prefer the official `SupabaseTenantExtension`.
 
 ## Components
 
 | Component | Class | Purpose |
 |---|---|---|
-| User table | `User` (models.py) | username / password_hash / api_key / bank_id / role |
+| User table | `User` (models.py) | username / password_hash / api_key / schema_name / role |
 | Migration | `u51v2l3s4o5t6_add_users_table.py` | creates the `users` table |
-| Tenant extension | `UserTenantExtension` | api_key → bank binding on every request |
-| Operation validator | `UserBankIsolationValidator` | rejects any bank_id outside the bound bank |
+| Tenant extension | `UserTenantExtension` | api_key → schema mapping + lazy schema provisioning |
 | Auth endpoints | `UserAuthExtension` | `/ext/auth/register` + `/ext/auth/login` |
 
 ## Configuration
 
 ```bash
-# 1. Tenant extension — resolves the API key to the user's bank
+# Tenant extension — resolves the API key to the user's schema
 HINDSIGHT_API_TENANT_EXTENSION=hindsight_api.extensions.builtin.user_isolation:UserTenantExtension
 
-# 2. Operation validator — enforces the bank boundary (fail-closed)
-HINDSIGHT_API_OPERATION_VALIDATOR_EXTENSION=hindsight_api.extensions.builtin.user_isolation:UserBankIsolationValidator
-
-# 3. Auth endpoints — username/password register + login
+# Auth endpoints — username/password register + login
 HINDSIGHT_API_HTTP_EXTENSION=hindsight_api.extensions.builtin.user_auth:UserAuthExtension
 
-# Optional: schema for the users table (defaults to config.database_schema)
-HINDSIGHT_API_TENANT_SCHEMA=public
+# Optional: schema of the users table (default config.database_schema)
+HINDSIGHT_API_TENANT_SCHEMA_PREFIX=user
 ```
+
+## How it works
+
+```
+register(username, password)
+  → generate api_key + schema_name ("user_<hex>")
+  → INSERT INTO users (username, password_hash, api_key, schema_name)
+  → schema NOT provisioned yet
+
+authenticate(api_key)
+  → SELECT schema_name FROM users WHERE api_key = $1
+  → if schema not yet provisioned: run_migration(schema_name)   # lazy
+  → return TenantContext(schema_name=user_<hex>)
+  → all subsequent queries are fully-qualified to that schema
+```
+
+Isolation is PostgreSQL's schema namespace: user A's queries hit
+`user_aaa.memory_units`, user B's hit `user_bbb.memory_units` — they can never
+reference each other's tables.
 
 ## Usage
 
 ```bash
-# Register a user (creates user + api_key + bank "zhangsan")
+# Register a user (creates user + api_key + schema name)
 curl -X POST http://localhost:8888/ext/auth/register \
   -H "Content-Type: application/json" \
   -d '{"username": "zhangsan", "password": "secret123"}'
-# → {"username": "zhangsan", "api_key": "hk_...", "bank_id": "zhangsan"}
+# → {"username": "zhangsan", "api_key": "hk_...", "schema_name": "user_a1b2c3d4e5f6a7b8"}
 
 # Login (returns the same api_key for the control plane to store)
 curl -X POST http://localhost:8888/ext/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username": "zhangsan", "password": "secret123"}'
 
-# Agents use the user's api_key — isolation is enforced automatically
+# Agents use the user's api_key — every request is scoped to their schema
 curl -H "Authorization: Bearer hk_..." \
-  http://localhost:8888/v1/default/banks/zhangsan/memories/recall
-
-# Cross-bank access is rejected (403)
-curl -H "Authorization: Bearer hk_zhangsan..." \
-  http://localhost:8888/v1/default/banks/lisi/memories/recall
-# → 403 "Bank not owned by this user"
+  http://localhost:8888/v1/default/banks/my-bank/memories/recall
 ```
 
 ## Security model
 
-- **Fail-closed**: when the validator is configured but a request carries no
-  bound bank, it is rejected (not silently allowed).
-- **Internal / MCP bypass**: background workers and MCP-authenticated requests
-  were authorized at submission/transport time and are exempt from the
-  per-request binding.
+- **Physical isolation**: PostgreSQL schema namespace, not application-level
+  filtering. A user cannot reference another user's tables at all.
+- **Lazy provisioning**: each user's schema is migrated on first authenticated
+  request (`context.run_migration`), matching the official extension.
 - **Passwords**: PBKDF2-HMAC-SHA256, 100k iterations, per-password salt, no
   new dependency.
 - **API keys**: 256-bit `secrets.token_urlsafe` values prefixed `hk_`.
 
-## Not yet implemented
+## Notes
 
-- `public` shared bank (consensus bank) — the validator currently allows only
-  the user's own bank; a public read-only bank needs an explicit allow rule.
-- Control-plane login page still uses the single access key; wiring the
+- The `users` table itself lives in the shared/control schema (default
+  `public`); user data lives in the per-user schemas.
+- Worker discovery uses `list_tenants()`, which reads all `schema_name`
+  values from the `users` table so a fresh worker can find every tenant after
+  a restart.
+- The control-plane login page still uses its single access key; wiring the
   Next.js control plane to `/ext/auth/login` for per-user sessions is the
   next phase.

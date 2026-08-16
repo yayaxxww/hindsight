@@ -5,13 +5,17 @@ returns the user's API key (the credential agents present to the data plane),
 so the control plane can store it in the session and proxy requests exactly as
 it does today with its single access key.
 
+Registration generates the user's schema name (``user_<hex>``) and records it
+in the ``users`` table; the schema itself is provisioned lazily by
+``UserTenantExtension`` on the first authenticated request.
+
 Passwords are hashed with PBKDF2-HMAC-SHA256 (100k iterations) via the stdlib
 — no new dependency. API keys are 256-bit ``secrets.token_urlsafe`` values
 prefixed with ``hk_``.
 
 Configuration:
     HINDSIGHT_API_HTTP_EXTENSION=hindsight_api.extensions.builtin.user_auth:UserAuthExtension
-    HINDSIGHT_API_HTTP_SCHEMA=public   # optional, defaults to config.database_schema
+    HINDSIGHT_API_HTTP_SCHEMA=public   # optional, schema of the users table (default config.database_schema)
 """
 
 from __future__ import annotations
@@ -45,7 +49,7 @@ class LoginRequest(BaseModel):
 class AuthResponse(BaseModel):
     username: str
     api_key: str
-    bank_id: str
+    schema_name: str
 
 
 def hash_password(password: str) -> str:
@@ -69,10 +73,16 @@ def generate_api_key() -> str:
     return "hk_" + secrets.token_urlsafe(32)
 
 
+def generate_schema_name(prefix: str) -> str:
+    # 16 hex chars: safe PostgreSQL identifier, collision-resistant.
+    return f"{prefix}_{secrets.token_hex(8)}"
+
+
 class UserAuthExtension(HttpExtension):
     def __init__(self, config: dict[str, str]) -> None:
         super().__init__(config)
         self.schema = config.get("schema") or get_config().database_schema or "public"
+        self.schema_prefix = config.get("schema_prefix", "user")
 
     def get_router(self, memory) -> APIRouter:
         router = APIRouter(prefix="/auth", tags=["User Auth"])
@@ -84,15 +94,12 @@ class UserAuthExtension(HttpExtension):
                 raise HTTPException(status_code=500, detail="Pool unavailable")
             pool = await get_pool()
 
-            # bank_id == username keeps the mapping obvious and debuggable.
-            bank_id = body.username
             api_key = generate_api_key()
             user_id = secrets.token_hex(16)
+            schema_name = generate_schema_name(self.schema_prefix)
             password_hash = hash_password(body.password)
 
             async with pool.acquire() as conn:
-                # Atomic upsert-by-username: fail with 409 on duplicate rather
-                # than racing on the unique constraint.
                 existing = await conn.fetchval(
                     f"SELECT 1 FROM {self.schema}.users WHERE username = $1",
                     body.username,
@@ -102,12 +109,12 @@ class UserAuthExtension(HttpExtension):
 
                 await conn.execute(
                     f"INSERT INTO {self.schema}.users "
-                    "(id, username, password_hash, api_key, bank_id, role) "
+                    "(id, username, password_hash, api_key, schema_name, role) "
                     "VALUES ($1, $2, $3, $4, $5, $6)",
-                    user_id, body.username, password_hash, api_key, bank_id, "member",
+                    user_id, body.username, password_hash, api_key, schema_name, "member",
                 )
 
-            return AuthResponse(username=body.username, api_key=api_key, bank_id=bank_id)
+            return AuthResponse(username=body.username, api_key=api_key, schema_name=schema_name)
 
         @router.post("/login", response_model=AuthResponse)
         async def login(body: LoginRequest) -> AuthResponse:
@@ -118,7 +125,7 @@ class UserAuthExtension(HttpExtension):
 
             async with pool.acquire() as conn:
                 row = await conn.fetchrow(
-                    f"SELECT username, password_hash, api_key, bank_id "
+                    f"SELECT username, password_hash, api_key, schema_name "
                     f"FROM {self.schema}.users WHERE username = $1",
                     body.username,
                 )
@@ -129,7 +136,7 @@ class UserAuthExtension(HttpExtension):
             return AuthResponse(
                 username=row["username"],
                 api_key=row["api_key"],
-                bank_id=row["bank_id"],
+                schema_name=row["schema_name"],
             )
 
         return router

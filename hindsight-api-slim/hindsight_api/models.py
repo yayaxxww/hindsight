@@ -322,12 +322,12 @@ class Bank(Base):
 
 
 class User(Base):
-    """User account for user-level bank isolation.
+    """User account for schema-per-user isolation.
 
-    Each user owns exactly one API key and one bank. The API key is what
-    agents (Claude / Hermes / Codex) present to the data plane; the bank is
-    where all of that user's memories land. The ``bank_id`` is the strict
-    isolation boundary enforced by ``UserBankIsolationValidator``.
+    Each user owns exactly one API key and one PostgreSQL schema. The schema
+    is the physical isolation boundary — every bank and memory unit the user
+    creates lives inside it. Mirrors the official ``SupabaseTenantExtension``
+    design (schema-per-user) but authenticates via API key instead of JWT.
     """
 
     __tablename__ = "users"
@@ -336,11 +336,11 @@ class User(Base):
     username: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     api_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    bank_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    schema_name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     role: Mapped[str] = mapped_column(Text, nullable=False, server_default=sql_text("'member'"))
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default=func.now())
 
     __table_args__ = (
         Index("idx_users_api_key", "api_key"),
-        Index("idx_users_bank_id", "bank_id"),
+        Index("idx_users_schema_name", "schema_name"),
     )
