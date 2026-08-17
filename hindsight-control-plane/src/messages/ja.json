@@ -1600,7 +1600,9 @@
     "signIn": "サインイン",
     "signingIn": "サインイン中...",
     "invalidKey": "無効なアクセスキー",
-    "connectFailed": "サーバーへの接続に失敗しました"
+    "connectFailed": "サーバーへの接続に失敗しました",
+    "usernamePlaceholder": "ユーザー名",
+    "passwordPlaceholder": "パスワード"
   },
   "api": {
     "errors": {

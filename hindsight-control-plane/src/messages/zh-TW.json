@@ -1600,7 +1600,9 @@
     "signIn": "登入",
     "signingIn": "正在登入...",
     "invalidKey": "存取金鑰無效",
-    "connectFailed": "無法連線到伺服器"
+    "connectFailed": "無法連線到伺服器",
+    "usernamePlaceholder": "使用者名稱",
+    "passwordPlaceholder": "密碼"
   },
   "api": {
     "errors": {

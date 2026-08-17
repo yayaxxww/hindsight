@@ -1600,7 +1600,9 @@
     "signIn": "Entrar",
     "signingIn": "Entrando...",
     "invalidKey": "Chave de acesso inválida",
-    "connectFailed": "Falha ao conectar ao servidor"
+    "connectFailed": "Falha ao conectar ao servidor",
+    "usernamePlaceholder": "Usuário",
+    "passwordPlaceholder": "Senha"
   },
   "api": {
     "errors": {

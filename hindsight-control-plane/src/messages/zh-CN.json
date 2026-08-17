@@ -1600,7 +1600,9 @@
     "signIn": "登录",
     "signingIn": "正在登录...",
     "invalidKey": "访问密钥无效",
-    "connectFailed": "无法连接到服务器"
+    "connectFailed": "无法连接到服务器",
+    "usernamePlaceholder": "用户名",
+    "passwordPlaceholder": "密码"
   },
   "api": {
     "errors": {

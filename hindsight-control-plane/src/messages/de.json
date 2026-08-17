@@ -1600,7 +1600,9 @@
     "signIn": "Anmelden",
     "signingIn": "Anmeldung läuft...",
     "invalidKey": "Ungültiger Zugangsschlüssel",
-    "connectFailed": "Verbindung zum Server fehlgeschlagen"
+    "connectFailed": "Verbindung zum Server fehlgeschlagen",
+    "usernamePlaceholder": "Benutzername",
+    "passwordPlaceholder": "Passwort"
   },
   "api": {
     "errors": {

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 export const ACCESS_KEY_COOKIE = "hindsight_cp_access";
+export const API_KEY_COOKIE = "hindsight_cp_api_key";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24;
 
 const CLOCK_SKEW_TOLERANCE_SECONDS = 60;

@@ -1600,7 +1600,9 @@
     "signIn": "로그인",
     "signingIn": "로그인 중...",
     "invalidKey": "유효하지 않은 액세스 키",
-    "connectFailed": "서버에 연결할 수 없습니다"
+    "connectFailed": "서버에 연결할 수 없습니다",
+    "usernamePlaceholder": "사용자 이름",
+    "passwordPlaceholder": "비밀번호"
   },
   "api": {
     "errors": {

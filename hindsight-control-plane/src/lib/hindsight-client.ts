@@ -1,56 +1,90 @@
 /**
- * Shared Hindsight API client instance for the control plane.
- * Configured to connect to the dataplane API server.
+ * Shared Hindsight API client for the control plane.
+ *
+ * Multi-user mode: the API key is read from the current request's cookies
+ * (set at login) so every dataplane call is scoped to the logged-in user's
+ * schema. Falls back to the legacy single-key env var when no per-user key is
+ * present, preserving existing deployments.
  */
 
+import { cookies } from "next/headers";
 import {
   HindsightClient,
   HindsightError,
   createClient,
   createConfig,
   sdk,
+  type Client,
 } from "@vectorize-io/hindsight-client";
 
+import { API_KEY_COOKIE } from "@/lib/auth/session";
+
 export const DATAPLANE_URL = process.env.HINDSIGHT_CP_DATAPLANE_API_URL || "http://localhost:8888";
-const DATAPLANE_API_KEY = process.env.HINDSIGHT_CP_DATAPLANE_API_KEY || "";
+const LEGACY_DATAPLANE_API_KEY = process.env.HINDSIGHT_CP_DATAPLANE_API_KEY || "";
+
+/** Resolve the API key for the current request (per-user cookie → legacy env). */
+async function getCurrentApiKey(): Promise<string> {
+  try {
+    const store = await cookies();
+    const perUser = store.get(API_KEY_COOKIE)?.value;
+    if (perUser) return perUser;
+  } catch {
+    // cookies() outside a request context (e.g. module eval) — fall through.
+  }
+  return LEGACY_DATAPLANE_API_KEY;
+}
 
 /**
  * Auth headers for direct fetch calls to the dataplane API.
+ * Now per-request: the key comes from the logged-in user's cookie.
  */
-export function getDataplaneHeaders(extra?: Record<string, string>): Record<string, string> {
+export async function await getDataplaneHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
   const headers: Record<string, string> = { ...extra };
-  if (DATAPLANE_API_KEY) {
-    headers["Authorization"] = `Bearer ${DATAPLANE_API_KEY}`;
+  const apiKey = await getCurrentApiKey();
+  if (apiKey) {
+    headers["Authorization"] = `Bearer ${apiKey}`;
   }
   return headers;
 }
 
 /**
  * Build a dataplane URL for a bank-scoped endpoint with the bank id properly encoded.
- * Bank ids may contain `:`, `/`, `%`, etc. (e.g. openclaw `agent::channel::user`),
- * which must be percent-encoded before being interpolated into a URL path.
  */
 export function dataplaneBankUrl(bankId: string, suffix = ""): string {
   return `${DATAPLANE_URL}/v1/default/banks/${encodeURIComponent(bankId)}${suffix}`;
 }
 
-/**
- * High-level client with convenience methods
- */
-export const hindsightClient = new HindsightClient({
-  baseUrl: DATAPLANE_URL,
-  apiKey: DATAPLANE_API_KEY || undefined,
-});
+// Cache one client per API key (clients are stateless config wrappers).
+const _clientCache = new Map<string, Client>();
 
 /**
- * Low-level client for direct SDK access
+ * Low-level client for the current request's user. Cached per API key.
  */
-export const lowLevelClient = createClient(
-  createConfig({
+export async function getLowLevelClient(): Promise<Client> {
+  const apiKey = await getCurrentApiKey();
+  let client = _clientCache.get(apiKey);
+  if (!client) {
+    client = createClient(
+      createConfig({
+        baseUrl: DATAPLANE_URL,
+        headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      })
+    );
+    _clientCache.set(apiKey, client);
+  }
+  return client;
+}
+
+/**
+ * High-level client with convenience methods (per-request).
+ */
+export async function getHindsightClient(): Promise<HindsightClient> {
+  const apiKey = await getCurrentApiKey();
+  return new HindsightClient({
     baseUrl: DATAPLANE_URL,
-    headers: DATAPLANE_API_KEY ? { Authorization: `Bearer ${DATAPLANE_API_KEY}` } : undefined,
-  })
-);
+    apiKey: apiKey || undefined,
+  });
+}
 
 /**
  * Export SDK functions for direct API access

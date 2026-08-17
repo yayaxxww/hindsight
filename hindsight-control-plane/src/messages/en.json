@@ -1600,7 +1600,9 @@
     "signIn": "Sign In",
     "signingIn": "Signing in...",
     "invalidKey": "Invalid access key",
-    "connectFailed": "Failed to connect to server"
+    "connectFailed": "Failed to connect to server",
+    "usernamePlaceholder": "Username",
+    "passwordPlaceholder": "Password"
   },
   "api": {
     "errors": {

@@ -12,7 +12,8 @@ import Image from "next/image";
 
 function LoginForm() {
   const t = useTranslations("login");
-  const [key, setKey] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -23,7 +24,7 @@ function LoginForm() {
 
   useEffect(() => {
     // Focus the input on mount
-    const input = document.getElementById("access-key");
+    const input = document.getElementById("username");
     input?.focus();
   }, []);
 
@@ -36,7 +37,7 @@ function LoginForm() {
       const res = await fetch(withBasePath("/api/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }),
+        body: JSON.stringify({ username, password }),
       });
 
       if (res.ok) {
@@ -75,18 +76,28 @@ function LoginForm() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <Input
-                id="access-key"
+                id="username"
+                type="text"
+                placeholder={t("usernamePlaceholder")}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+              />
+            </div>
+            <div>
+              <Input
+                id="password"
                 type="password"
-                placeholder={t("accessKeyPlaceholder")}
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                autoComplete="off"
+                placeholder={t("passwordPlaceholder")}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
               />
             </div>
 
             {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
-            <Button type="submit" className="w-full" disabled={loading || !key}>
+            <Button type="submit" className="w-full" disabled={loading || !username || !password}>
               {loading ? t("signingIn") : t("signIn")}
             </Button>
           </form>

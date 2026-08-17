@@ -1600,7 +1600,9 @@
     "signIn": "Se connecter",
     "signingIn": "Connexion en cours...",
     "invalidKey": "Clé d'accès invalide",
-    "connectFailed": "Impossible de se connecter au serveur"
+    "connectFailed": "Impossible de se connecter au serveur",
+    "usernamePlaceholder": "Nom d'utilisateur",
+    "passwordPlaceholder": "Mot de passe"
   },
   "api": {
     "errors": {

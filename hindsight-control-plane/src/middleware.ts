@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { localizeApiErrorPayload } from "@/lib/i18n/api-errors";
 import createIntlMiddleware from "next-intl/middleware";
 
-import { ACCESS_KEY_COOKIE, verifySessionToken } from "@/lib/auth/session";
+import { ACCESS_KEY_COOKIE, API_KEY_COOKIE, verifySessionToken } from "@/lib/auth/session";
 import { stripBasePath, withBasePath } from "@/lib/base-path";
 import { routing } from "@/i18n/routing";
 
@@ -23,13 +23,19 @@ const PUBLIC_PATTERNS = [
 const intlMiddleware = createIntlMiddleware(routing);
 
 export async function middleware(request: NextRequest) {
-  const accessKey = process.env.HINDSIGHT_CP_ACCESS_KEY;
+  // Verify secret: the per-user API key cookie (set at login) takes precedence;
+  // the legacy single access key env var is the fallback for existing
+  // single-key deployments.
+  const legacyAccessKey = process.env.HINDSIGHT_CP_ACCESS_KEY;
+  const perUserKey = request.cookies.get(API_KEY_COOKIE)?.value;
+  const verifySecret = perUserKey || legacyAccessKey;
+
   const { pathname } = request.nextUrl;
   const appPathname = stripBasePath(pathname);
 
   // API routes are not locale-prefixed — handle auth directly without i18n routing.
   if (appPathname.startsWith("/api/")) {
-    if (!accessKey) {
+    if (!verifySecret) {
       return NextResponse.next();
     }
 
@@ -39,7 +45,7 @@ export async function middleware(request: NextRequest) {
     }
 
     const sessionCookie = request.cookies.get(ACCESS_KEY_COOKIE)?.value;
-    const isAuthenticated = await verifySessionToken(sessionCookie, accessKey);
+    const isAuthenticated = await verifySessionToken(sessionCookie, verifySecret);
 
     if (!isAuthenticated) {
       return NextResponse.json(
@@ -55,19 +61,15 @@ export async function middleware(request: NextRequest) {
   }
 
   // Page routes: enforce auth first, then delegate to the i18n middleware for
-  // locale negotiation and rewriting. With localePrefix "never" the locale is
-  // never in the path, so appPathname is already the canonical route.
-  if (accessKey) {
+  // locale negotiation and rewriting.
+  if (verifySecret) {
     const isPublic = PUBLIC_PATTERNS.some((pattern) => appPathname.startsWith(pattern));
 
     if (!isPublic) {
       const sessionCookie = request.cookies.get(ACCESS_KEY_COOKIE)?.value;
-      const isAuthenticated = await verifySessionToken(sessionCookie, accessKey);
+      const isAuthenticated = await verifySessionToken(sessionCookie, verifySecret);
 
       if (!isAuthenticated) {
-        // Next.js middleware redirects do not automatically inherit next.config basePath.
-        // Prefix the target explicitly, but keep returnTo as the app-relative path so
-        // client-side router.push() does not double-prefix after login.
         const loginUrl = new URL(withBasePath("/login"), request.url);
         loginUrl.searchParams.set("returnTo", appPathname);
         return NextResponse.redirect(loginUrl);
@@ -80,9 +82,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Match all paths except Next.js internals and static assets.
-  // - Use an explicit file extension allowlist instead of .*\..* so that
-  //   dynamic segments containing dots (e.g. bank IDs like
-  //   "SX.Products.GovComply.Build") still get the i18n locale rewrite.
   matcher:
     "/((?!_next|_vercel|.*\\.(?:png|jpe?g|gif|svg|webp|ico|css|js|map|woff2?|ttf|eot|txt|xml|json)$).*)",
 };

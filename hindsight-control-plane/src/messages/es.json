@@ -1600,7 +1600,9 @@
     "signIn": "Iniciar sesión",
     "signingIn": "Iniciando sesión...",
     "invalidKey": "Clave de acceso inválida",
-    "connectFailed": "No se pudo conectar al servidor"
+    "connectFailed": "No se pudo conectar al servidor",
+    "usernamePlaceholder": "Usuario",
+    "passwordPlaceholder": "Contraseña"
   },
   "api": {
     "errors": {
