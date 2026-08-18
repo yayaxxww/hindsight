@@ -60,7 +60,7 @@ class UserInfoResponse(BaseModel):
 
 
 class UpdateRoleRequest(BaseModel):
-    role: str = Field(pattern="^(member|admin|superadmin)$")
+    role: str = Field(pattern="^(member|admin)$")
 
 
 class ResetPasswordRequest(BaseModel):
@@ -68,7 +68,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 # Role hierarchy for password/key-reset scope: higher number = higher privilege.
-_ROLE_LEVELS = {"member": 1, "admin": 2, "superadmin": 3}
+_ROLE_LEVELS = {"member": 1, "admin": 2}
 
 
 def _can_reset(caller_role: str, target_role: str, is_self: bool) -> bool:
@@ -137,12 +137,8 @@ class UserAuthExtension(HttpExtension):
                     f"SELECT role FROM {self.schema}.users WHERE api_key = $1",
                     caller_key,
                 )
-                if caller is None or caller["role"] not in ("admin", "superadmin"):
+                if caller is None or caller["role"] != "admin":
                     raise HTTPException(status_code=403, detail="Admin role required")
-                # Privilege-escalation guard: only a superadmin may create
-                # another superadmin.
-                if body.role == "superadmin" and caller["role"] != "superadmin":
-                    raise HTTPException(status_code=403, detail="Only superadmin can create superadmin")
 
                 existing = await conn.fetchval(
                     f"SELECT 1 FROM {self.schema}.users WHERE username = $1",
@@ -213,13 +209,13 @@ class UserAuthExtension(HttpExtension):
         @router.get("/me", response_model=UserInfoResponse)
         async def me(request: Request) -> UserInfoResponse:
             """Return the calling user's own info (username, role, schema)."""
-            caller = await _require_role(request, ("member", "admin", "superadmin"))
+            caller = await _require_role(request, ("member", "admin"))
             return UserInfoResponse(**caller)
 
         @router.get("/users", response_model=list[UserInfoResponse])
         async def list_users(request: Request) -> list[UserInfoResponse]:
-            """List all users. Visible to admin and superadmin."""
-            await _require_role(request, ("admin", "superadmin"))
+            """List all users. Visible to admins."""
+            await _require_role(request, ("admin",))
             get_pool = getattr(memory, "_get_pool", None)
             if get_pool is None:
                 raise HTTPException(status_code=500, detail="Pool unavailable")
@@ -235,8 +231,12 @@ class UserAuthExtension(HttpExtension):
         async def update_user_role(
             username: str, body: UpdateRoleRequest, request: Request
         ) -> UserInfoResponse:
-            """Change a user's role. SUPERADMIN ONLY (admins cannot manage roles)."""
-            caller = await _require_role(request, ("superadmin",))
+            """Change a user's role (promote/demote). Admin only.
+
+            Guards: cannot change your own role; cannot demote the last admin
+            (would lock the system out of management).
+            """
+            caller = await _require_role(request, ("admin",))
             get_pool = getattr(memory, "_get_pool", None)
             if get_pool is None:
                 raise HTTPException(status_code=500, detail="Pool unavailable")
@@ -249,12 +249,20 @@ class UserAuthExtension(HttpExtension):
                 )
                 if target is None:
                     raise HTTPException(status_code=404, detail="User not found")
-                # A superadmin cannot demote themselves below superadmin
-                # (would lock the system out of role management).
-                if target["username"] == caller["username"] and body.role != "superadmin":
+                if target["username"] == caller["username"]:
                     raise HTTPException(
-                        status_code=400, detail="Cannot demote yourself"
+                        status_code=400, detail="Cannot change your own role"
                     )
+                # Last-admin guard: demoting the only remaining admin locks
+                # everyone out of user management.
+                if target["role"] == "admin" and body.role != "admin":
+                    admin_count = await conn.fetchval(
+                        f"SELECT COUNT(*) FROM {self.schema}.users WHERE role = 'admin'"
+                    )
+                    if admin_count <= 1:
+                        raise HTTPException(
+                            status_code=400, detail="Cannot demote the last admin"
+                        )
                 await conn.execute(
                     f"UPDATE {self.schema}.users SET role = $1 WHERE username = $2",
                     body.role,
@@ -271,9 +279,9 @@ class UserAuthExtension(HttpExtension):
             """Reset a user's password.
 
             Scope: yourself, or anyone with a strictly lower role level
-            (superadmin → admin/member, admin → member, member → self only).
+            (admin → member, member → self only).
             """
-            caller = await _require_role(request, ("member", "admin", "superadmin"))
+            caller = await _require_role(request, ("member", "admin"))
             get_pool = getattr(memory, "_get_pool", None)
             if get_pool is None:
                 raise HTTPException(status_code=500, detail="Pool unavailable")
@@ -311,7 +319,7 @@ class UserAuthExtension(HttpExtension):
             lower role level. The new key is returned once — the previous key
             is invalidated immediately.
             """
-            caller = await _require_role(request, ("member", "admin", "superadmin"))
+            caller = await _require_role(request, ("member", "admin"))
             get_pool = getattr(memory, "_get_pool", None)
             if get_pool is None:
                 raise HTTPException(status_code=500, detail="Pool unavailable")
