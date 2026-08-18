@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useBank } from "@/lib/bank-context";
 import { bankRoute } from "@/lib/bank-url";
 import { withBasePath } from "@/lib/base-path";
+import Link from "next/link";
 import { client } from "@/lib/api";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ import {
   ChevronRight,
   LogOut,
   Copy,
+  Users,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
@@ -100,6 +102,14 @@ function BankSelectorInner() {
   const { theme, toggleTheme } = useTheme();
   const { features } = useFeatures();
   const [open, setOpen] = React.useState(false);
+  // Current user's role (admin/superadmin see the user-management link).
+  const [myRole, setMyRole] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    fetch(withBasePath("/api/auth/me"))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setMyRole(d.role))
+      .catch(() => {});
+  }, []);
   // One-shot spin of the header logo, fired by sidebar navigation (see the
   // "hindsight:logo-spin" listener below). Reset on animationEnd so it can replay.
   const [logoSpinning, setLogoSpinning] = React.useState(false);
@@ -675,6 +685,22 @@ function BankSelectorInner() {
 
         {/* Spacer */}
         <div className="flex-1" />
+
+        {/* User management (admin/superadmin only) */}
+        {myRole === "admin" || myRole === "superadmin" ? (
+          <>
+            <Link
+              href={withBasePath("/users")}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+              title="用户管理"
+            >
+              <Users className="h-5 w-5" />
+              <span className="text-sm font-medium">用户管理</span>
+            </Link>
+
+            <div className="h-8 w-px bg-border" />
+          </>
+        ) : null}
 
         {/* GitHub Link */}
         <a

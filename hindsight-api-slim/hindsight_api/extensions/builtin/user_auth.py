@@ -53,6 +53,31 @@ class AuthResponse(BaseModel):
     schema_name: str
 
 
+class UserInfoResponse(BaseModel):
+    username: str
+    role: str
+    schema_name: str
+
+
+class UpdateRoleRequest(BaseModel):
+    role: str = Field(pattern="^(member|admin|superadmin)$")
+
+
+class ResetPasswordRequest(BaseModel):
+    password: str = Field(min_length=8, max_length=256)
+
+
+# Role hierarchy for password/key-reset scope: higher number = higher privilege.
+_ROLE_LEVELS = {"member": 1, "admin": 2, "superadmin": 3}
+
+
+def _can_reset(caller_role: str, target_role: str, is_self: bool) -> bool:
+    """Reset scope: yourself, or anyone with a strictly lower role level."""
+    if is_self:
+        return True
+    return _ROLE_LEVELS[target_role] < _ROLE_LEVELS[caller_role]
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, _PBKDF2_ITERATIONS)
@@ -112,8 +137,12 @@ class UserAuthExtension(HttpExtension):
                     f"SELECT role FROM {self.schema}.users WHERE api_key = $1",
                     caller_key,
                 )
-                if caller is None or caller["role"] != "admin":
+                if caller is None or caller["role"] not in ("admin", "superadmin"):
                     raise HTTPException(status_code=403, detail="Admin role required")
+                # Privilege-escalation guard: only a superadmin may create
+                # another superadmin.
+                if body.role == "superadmin" and caller["role"] != "superadmin":
+                    raise HTTPException(status_code=403, detail="Only superadmin can create superadmin")
 
                 existing = await conn.fetchval(
                     f"SELECT 1 FROM {self.schema}.users WHERE username = $1",
@@ -152,6 +181,163 @@ class UserAuthExtension(HttpExtension):
                 username=row["username"],
                 api_key=row["api_key"],
                 schema_name=row["schema_name"],
+            )
+
+        def _extract_bearer(request: Request) -> str:
+            auth = request.headers.get("Authorization", "")
+            return auth[7:].strip() if auth.startswith("Bearer ") else ""
+
+        async def _require_role(
+            request: Request, allowed_roles: tuple[str, ...]
+        ) -> dict:
+            """Authenticate the caller's API key and require one of the roles."""
+            api_key = _extract_bearer(request)
+            if not api_key:
+                raise HTTPException(status_code=401, detail="API key required")
+            get_pool = getattr(memory, "_get_pool", None)
+            if get_pool is None:
+                raise HTTPException(status_code=500, detail="Pool unavailable")
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                row = await conn.fetchrow(
+                    f"SELECT username, role, schema_name "
+                    f"FROM {self.schema}.users WHERE api_key = $1",
+                    api_key,
+                )
+            if row is None:
+                raise HTTPException(status_code=401, detail="Invalid API key")
+            if row["role"] not in allowed_roles:
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
+            return dict(row)
+
+        @router.get("/me", response_model=UserInfoResponse)
+        async def me(request: Request) -> UserInfoResponse:
+            """Return the calling user's own info (username, role, schema)."""
+            caller = await _require_role(request, ("member", "admin", "superadmin"))
+            return UserInfoResponse(**caller)
+
+        @router.get("/users", response_model=list[UserInfoResponse])
+        async def list_users(request: Request) -> list[UserInfoResponse]:
+            """List all users. Visible to admin and superadmin."""
+            await _require_role(request, ("admin", "superadmin"))
+            get_pool = getattr(memory, "_get_pool", None)
+            if get_pool is None:
+                raise HTTPException(status_code=500, detail="Pool unavailable")
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                rows = await conn.fetch(
+                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    "ORDER BY username"
+                )
+            return [UserInfoResponse(**dict(r)) for r in rows]
+
+        @router.patch("/users/{username}", response_model=UserInfoResponse)
+        async def update_user_role(
+            username: str, body: UpdateRoleRequest, request: Request
+        ) -> UserInfoResponse:
+            """Change a user's role. SUPERADMIN ONLY (admins cannot manage roles)."""
+            caller = await _require_role(request, ("superadmin",))
+            get_pool = getattr(memory, "_get_pool", None)
+            if get_pool is None:
+                raise HTTPException(status_code=500, detail="Pool unavailable")
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                target = await conn.fetchrow(
+                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    "WHERE username = $1",
+                    username,
+                )
+                if target is None:
+                    raise HTTPException(status_code=404, detail="User not found")
+                # A superadmin cannot demote themselves below superadmin
+                # (would lock the system out of role management).
+                if target["username"] == caller["username"] and body.role != "superadmin":
+                    raise HTTPException(
+                        status_code=400, detail="Cannot demote yourself"
+                    )
+                await conn.execute(
+                    f"UPDATE {self.schema}.users SET role = $1 WHERE username = $2",
+                    body.role,
+                    username,
+                )
+            return UserInfoResponse(
+                username=username, role=body.role, schema_name=target["schema_name"]
+            )
+
+        @router.post("/users/{username}/password", response_model=UserInfoResponse)
+        async def reset_password(
+            username: str, body: ResetPasswordRequest, request: Request
+        ) -> UserInfoResponse:
+            """Reset a user's password.
+
+            Scope: yourself, or anyone with a strictly lower role level
+            (superadmin → admin/member, admin → member, member → self only).
+            """
+            caller = await _require_role(request, ("member", "admin", "superadmin"))
+            get_pool = getattr(memory, "_get_pool", None)
+            if get_pool is None:
+                raise HTTPException(status_code=500, detail="Pool unavailable")
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                target = await conn.fetchrow(
+                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    "WHERE username = $1",
+                    username,
+                )
+                if target is None:
+                    raise HTTPException(status_code=404, detail="User not found")
+                is_self = target["username"] == caller["username"]
+                if not _can_reset(caller["role"], target["role"], is_self):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Cannot reset password of a user with equal or higher role",
+                    )
+                new_hash = hash_password(body.password)
+                await conn.execute(
+                    f"UPDATE {self.schema}.users SET password_hash = $1 "
+                    "WHERE username = $2",
+                    new_hash,
+                    username,
+                )
+            return UserInfoResponse(
+                username=username, role=target["role"], schema_name=target["schema_name"]
+            )
+
+        @router.post("/users/{username}/key", response_model=AuthResponse)
+        async def reset_api_key(username: str, request: Request) -> AuthResponse:
+            """Rotate a user's API key.
+
+            Same scope as password reset: yourself, or anyone with a strictly
+            lower role level. The new key is returned once — the previous key
+            is invalidated immediately.
+            """
+            caller = await _require_role(request, ("member", "admin", "superadmin"))
+            get_pool = getattr(memory, "_get_pool", None)
+            if get_pool is None:
+                raise HTTPException(status_code=500, detail="Pool unavailable")
+            pool = await get_pool()
+            async with pool.acquire() as conn:
+                target = await conn.fetchrow(
+                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    "WHERE username = $1",
+                    username,
+                )
+                if target is None:
+                    raise HTTPException(status_code=404, detail="User not found")
+                is_self = target["username"] == caller["username"]
+                if not _can_reset(caller["role"], target["role"], is_self):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Cannot reset key of a user with equal or higher role",
+                    )
+                new_key = generate_api_key()
+                await conn.execute(
+                    f"UPDATE {self.schema}.users SET api_key = $1 WHERE username = $2",
+                    new_key,
+                    username,
+                )
+            return AuthResponse(
+                username=username, api_key=new_key, schema_name=target["schema_name"]
             )
 
         return router
