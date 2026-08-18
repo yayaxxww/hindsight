@@ -108,7 +108,7 @@ class UserAuthExtension(HttpExtension):
     def __init__(self, config: dict[str, str]) -> None:
         super().__init__(config)
         self.schema = config.get("schema") or get_config().database_schema or "public"
-        self.schema_prefix = config.get("schema_prefix", "user")
+        self.schema_prefix = config.get("schema_prefix", "ht")
 
     def get_router(self, memory) -> APIRouter:
         router = APIRouter(prefix="/auth", tags=["User Auth"])

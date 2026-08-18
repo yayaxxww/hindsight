@@ -1902,6 +1902,11 @@
     "resetting": "重置中...",
     "schema": "空間（schema）",
     "actions": "操作",
-    "operationFailed": "操作失敗"
+    "operationFailed": "操作失敗",
+    "newKeyTitle": "新 Key — {username}",
+    "newKeyDescription": "此 Key 僅顯示一次，請立即複製保存；舊 Key 已立即失效。",
+    "copyKey": "複製",
+    "keyCopied": "Key 已複製",
+    "done": "完成"
   }
 }

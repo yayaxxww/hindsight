@@ -1902,6 +1902,11 @@
     "resetting": "Redefinindo...",
     "schema": "Schema",
     "actions": "Ações",
-    "operationFailed": "Falha na operação"
+    "operationFailed": "Falha na operação",
+    "newKeyTitle": "Nova chave API — {username}",
+    "newKeyDescription": "Esta chave é exibida apenas uma vez. Copie e guarde com segurança; a anterior é invalidada imediatamente.",
+    "copyKey": "Copiar",
+    "keyCopied": "Chave copiada",
+    "done": "Concluído"
   }
 }

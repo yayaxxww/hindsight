@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -30,7 +31,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -40,11 +40,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { BankSelector } from "@/components/bank-selector";
+import { Sidebar } from "@/components/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
 import { withBasePath } from "@/lib/base-path";
+import { bankRoute } from "@/lib/bank-url";
+import { useBank } from "@/lib/bank-context";
 import { cn } from "@/lib/utils";
-import { KeyRound, MoreHorizontal, RefreshCw, Shield, UserPlus } from "lucide-react";
+import { Copy, KeyRound, MoreHorizontal, RefreshCw, Shield, UserPlus } from "lucide-react";
 
 interface UserInfo {
   username: string;
@@ -56,6 +60,8 @@ const ROLE_LEVELS: Record<string, number> = { member: 1, admin: 2, superadmin: 3
 
 export default function UsersPage() {
   const t = useTranslations("users");
+  const router = useRouter();
+  const { currentBank } = useBank();
   const [me, setMe] = useState<UserInfo | null>(null);
   const [users, setUsers] = useState<UserInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +78,10 @@ export default function UsersPage() {
   const [resetTarget, setResetTarget] = useState<UserInfo | null>(null);
   const [resetPassword, setResetPassword] = useState("");
   const [resetting, setResetting] = useState(false);
+
+  // New-key dialog (after rotating a key — shown once, with a copy button)
+  const [newKey, setNewKey] = useState<{ username: string; key: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -100,6 +110,13 @@ export default function UsersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Sidebar clicks navigate back into the bank views (same shell, SPA).
+  const handleTabChange = (tab: string) => {
+    if (currentBank) {
+      router.push(bankRoute(currentBank, `?view=${tab}`));
+    }
+  };
 
   const isAdmin = me?.role === "admin" || me?.role === "superadmin";
   const isSuperAdmin = me?.role === "superadmin";
@@ -193,146 +210,167 @@ export default function UsersPage() {
     );
     const data = await res.json().catch(() => null);
     if (res.ok) {
-      toast.success(t("resetKeyDone", { username: u.username, key: data.api_key }));
+      setCopied(false);
+      setNewKey({ username: u.username, key: data.api_key });
       if (u.username === me?.username) {
         toast.warning(t("keyRotatedSelf"));
         setTimeout(() => {
           window.location.href = withBasePath("/login");
-        }, 2500);
+        }, 4000);
       }
     } else {
       toast.error(data?.detail || t("operationFailed"));
     }
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Spinner size="lg" />
-      </div>
-    );
+  async function copyKey() {
+    if (!newKey) return;
+    try {
+      await navigator.clipboard.writeText(newKey.key);
+      setCopied(true);
+      toast.success(t("keyCopied"));
+    } catch {
+      toast.error(t("operationFailed"));
+    }
   }
 
-  if (denied || !isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-8 text-center">
-            <p className="text-muted-foreground">{t("denied")}</p>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
+  // Loading / denied states use the same shell so navigation stays inside the app.
   return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">{t("title")}</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {t("subtitle")}
-            </p>
-          </div>
-          <Button onClick={() => setCreateOpen(true)}>
-            <UserPlus className="w-4 h-4 mr-2" />
-            {t("createUser")}
-          </Button>
-        </div>
+    <div className="h-screen overflow-hidden bg-background flex flex-col">
+      <div className="shrink-0">
+        <BankSelector />
+      </div>
 
-        {/* User table */}
-        <Card>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("username")}</TableHead>
-                  <TableHead>{t("role")}</TableHead>
-                  <TableHead>{t("schema")}</TableHead>
-                  <TableHead className="w-16 text-right">{t("actions")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.map((u) => (
-                  <TableRow key={u.username}>
-                    <TableCell className="font-medium">
-                      {u.username}
-                      {u.username === me?.username && (
-                        <span className="ml-2 text-xs text-muted-foreground">{t("me")}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
-                          u.role === "superadmin"
-                            ? "bg-primary text-white"
-                            : u.role === "admin"
-                              ? "bg-primary/10 text-primary"
-                              : "bg-muted text-muted-foreground"
-                        )}
-                      >
-                        {(u.role === "admin" || u.role === "superadmin") && (
-                          <Shield className="w-3 h-3" />
-                        )}
-                        {u.role === "superadmin"
-                          ? t("superadmin")
-                          : u.role === "admin"
-                            ? t("admin")
-                            : t("member")}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm font-mono">
-                      {u.schema_name}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                          <DropdownMenuLabel className="text-xs text-muted-foreground">
-                            {u.username}
-                          </DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          {canManageRole(u) && u.role === "member" && (
-                            <DropdownMenuItem onClick={() => changeRole(u, "admin")}>
-                              <Shield className="w-4 h-4 mr-2" />
-                              {t("promote")}
-                            </DropdownMenuItem>
-                          )}
-                          {canManageRole(u) && u.role === "admin" && (
-                            <DropdownMenuItem onClick={() => changeRole(u, "member")}>
-                              <RefreshCw className="w-4 h-4 mr-2" />
-                              {t("demote")}
-                            </DropdownMenuItem>
-                          )}
-                          {canReset(u) && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => setResetTarget(u)}>
-                                <KeyRound className="w-4 h-4 mr-2" />
-                                {t("resetPassword")}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => resetUserKey(u)}>
-                                <RefreshCw className="w-4 h-4 mr-2" />
-                                {t("resetKey")}
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        <Sidebar currentTab="home" onTabChange={handleTabChange} />
+
+        <main className="flex-1 min-w-0 overflow-y-auto">
+          <div className="p-6">
+            <div className="max-w-[1024px] xl:max-w-[1280px] 2xl:max-w-[1440px] mx-auto w-full">
+              {loading ? (
+                <div className="flex items-center justify-center h-64">
+                  <Spinner size="lg" />
+                </div>
+              ) : denied || !isAdmin ? (
+                <Card className="w-full max-w-md mx-auto mt-16">
+                  <CardContent className="p-8 text-center">
+                    <p className="text-muted-foreground">{t("denied")}</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-6">
+                  {/* Header */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h1 className="text-2xl font-bold">{t("title")}</h1>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        {t("subtitle")}
+                      </p>
+                    </div>
+                    <Button onClick={() => setCreateOpen(true)}>
+                      <UserPlus className="w-4 h-4 mr-2" />
+                      {t("createUser")}
+                    </Button>
+                  </div>
+
+                  {/* User table */}
+                  <Card>
+                    <CardContent className="p-0">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>{t("username")}</TableHead>
+                            <TableHead>{t("role")}</TableHead>
+                            <TableHead>{t("schema")}</TableHead>
+                            <TableHead className="w-16 text-right">{t("actions")}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {users.map((u) => (
+                            <TableRow key={u.username}>
+                              <TableCell className="font-medium">
+                                {u.username}
+                                {u.username === me?.username && (
+                                  <span className="ml-2 text-xs text-muted-foreground">
+                                    {t("me")}
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
+                                    u.role === "superadmin"
+                                      ? "bg-primary text-white"
+                                      : u.role === "admin"
+                                        ? "bg-primary/10 text-primary"
+                                        : "bg-muted text-muted-foreground"
+                                  )}
+                                >
+                                  {(u.role === "admin" || u.role === "superadmin") && (
+                                    <Shield className="w-3 h-3" />
+                                  )}
+                                  {u.role === "superadmin"
+                                    ? t("superadmin")
+                                    : u.role === "admin"
+                                      ? t("admin")
+                                      : t("member")}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-muted-foreground text-sm font-mono">
+                                {u.schema_name}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                                      <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-44">
+                                    <DropdownMenuLabel className="text-xs text-muted-foreground">
+                                      {u.username}
+                                    </DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    {canManageRole(u) && u.role === "member" && (
+                                      <DropdownMenuItem onClick={() => changeRole(u, "admin")}>
+                                        <Shield className="w-4 h-4 mr-2" />
+                                        {t("promote")}
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canManageRole(u) && u.role === "admin" && (
+                                      <DropdownMenuItem onClick={() => changeRole(u, "member")}>
+                                        <RefreshCw className="w-4 h-4 mr-2" />
+                                        {t("demote")}
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canReset(u) && (
+                                      <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem onClick={() => setResetTarget(u)}>
+                                          <KeyRound className="w-4 h-4 mr-2" />
+                                          {t("resetPassword")}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem onClick={() => resetUserKey(u)}>
+                                          <RefreshCw className="w-4 h-4 mr-2" />
+                                          {t("resetKey")}
+                                        </DropdownMenuItem>
+                                      </>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
       </div>
 
       {/* Create user dialog */}
@@ -375,11 +413,7 @@ export default function UsersPage() {
               </Select>
             </div>
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCreateOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 {t("cancel")}
               </Button>
               <Button type="submit" disabled={creating || !newUsername || !newPassword}>
@@ -391,10 +425,15 @@ export default function UsersPage() {
       </Dialog>
 
       {/* Reset password dialog */}
-      <Dialog open={resetTarget !== null} onOpenChange={(open) => !open && setResetTarget(null)}>
+      <Dialog
+        open={resetTarget !== null}
+        onOpenChange={(open) => !open && setResetTarget(null)}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("resetPasswordTitle", { username: resetTarget?.username ?? "" })}</DialogTitle>
+            <DialogTitle>
+              {t("resetPasswordTitle", { username: resetTarget?.username ?? "" })}
+            </DialogTitle>
             <DialogDescription>{t("resetPasswordDescription")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -414,6 +453,31 @@ export default function UsersPage() {
               >
                 {resetting ? t("resetting") : t("confirmReset")}
               </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* New API key dialog (shown once after rotation) */}
+      <Dialog open={newKey !== null} onOpenChange={(open) => !open && setNewKey(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {t("newKeyTitle", { username: newKey?.username ?? "" })}
+            </DialogTitle>
+            <DialogDescription>{t("newKeyDescription")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <code className="flex-1 p-3 bg-muted rounded-lg text-sm font-mono break-all">
+                {newKey?.key}
+              </code>
+              <Button variant="outline" size="icon" onClick={copyKey} title={t("copyKey")}>
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
+            <DialogFooter>
+              <Button onClick={() => setNewKey(null)}>{t("done")}</Button>
             </DialogFooter>
           </div>
         </DialogContent>

@@ -1902,6 +1902,11 @@
     "resetting": "リセット中...",
     "schema": "スキーマ",
     "actions": "操作",
-    "operationFailed": "操作に失敗しました"
+    "operationFailed": "操作に失敗しました",
+    "newKeyTitle": "新しいAPIキー — {username}",
+    "newKeyDescription": "このキーは一度だけ表示されます。すぐにコピーして保存してください。以前のキーは即座に無効になります。",
+    "copyKey": "コピー",
+    "keyCopied": "キーをコピーしました",
+    "done": "完了"
   }
 }

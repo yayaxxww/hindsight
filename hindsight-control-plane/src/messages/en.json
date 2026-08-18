@@ -1902,6 +1902,11 @@
     "resetting": "Resetting...",
     "schema": "Schema",
     "actions": "Actions",
-    "operationFailed": "Operation failed"
+    "operationFailed": "Operation failed",
+    "newKeyTitle": "New API Key — {username}",
+    "newKeyDescription": "This key is shown only once. Copy and store it securely; the previous key is invalidated immediately.",
+    "copyKey": "Copy",
+    "keyCopied": "Key copied",
+    "done": "Done"
   }
 }

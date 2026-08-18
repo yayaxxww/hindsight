@@ -1902,6 +1902,11 @@
     "resetting": "재설정 중...",
     "schema": "스키마",
     "actions": "작업",
-    "operationFailed": "작업 실패"
+    "operationFailed": "작업 실패",
+    "newKeyTitle": "새 API 키 — {username}",
+    "newKeyDescription": "이 키는 한 번만 표시됩니다. 즉시 복사하여 저장하세요. 이전 키는 즉시 무효화됩니다.",
+    "copyKey": "복사",
+    "keyCopied": "키가 복사되었습니다",
+    "done": "완료"
   }
 }
