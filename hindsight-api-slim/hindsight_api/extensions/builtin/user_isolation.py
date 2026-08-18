@@ -83,10 +83,15 @@ class UserTenantExtension(TenantExtension):
             return cached
 
         engine = self.context.get_memory_engine()
-        get_pool = getattr(engine, "_get_pool", None)
-        if get_pool is None:
-            raise AuthenticationError("Memory engine does not expose a connection pool")
-        pool = await get_pool()
+        # Access the pool directly. Using _get_pool() here would recurse into
+        # MemoryEngine.initialize() while _initialized is still False (the
+        # migration step inside initialize() calls list_tenants()/authenticate()),
+        # causing an infinite init loop. _pool is only set after initialize()
+        # completes, so None here means "not ready yet" — fail auth.
+        pool = getattr(engine, "_pool", None)
+        if pool is None:
+            return None
+
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT schema_name FROM users WHERE api_key = $1", api_key
@@ -109,17 +114,27 @@ class UserTenantExtension(TenantExtension):
             raise AuthenticationError(f"Failed to initialize schema: {e!s}")
 
     async def list_tenants(self) -> list[Tenant]:
-        """Return all user schemas so workers can discover tenants to poll.
+        """Return all schemas workers should process: the base schema plus
+        every user schema.
+
+        The base schema (``public``) must ALWAYS be included — the official
+        default tenant extension returns ``[Tenant(schema="public")]`` for
+        single-tenant setups, and ``MemoryEngine.initialize()`` skips ALL
+        migrations when this list is empty. Without the base entry, the
+        ``users`` table (and every other base table) would never be created.
 
         Reads the ``users`` table directly rather than relying on the in-memory
         ``_initialized_schemas`` set, so a fresh worker can discover all
-        tenants after a restart.
+        tenants after a restart. Uses ``engine._pool`` directly (not
+        ``_get_pool()``) to avoid recursing into ``MemoryEngine.initialize()``
+        while it is still in progress — the migration step inside
+        ``initialize()`` calls this method.
         """
         engine = self.context.get_memory_engine()
-        get_pool = getattr(engine, "_get_pool", None)
-        if get_pool is None:
-            return []
-        pool = await get_pool()
-        async with pool.acquire() as conn:
-            rows = await conn.fetch("SELECT schema_name FROM users")
-        return [Tenant(schema=row["schema_name"]) for row in rows]
+        pool = getattr(engine, "_pool", None)
+        tenants = [Tenant(schema="public")]
+        if pool is not None:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch("SELECT schema_name FROM users")
+            tenants += [Tenant(schema=row["schema_name"]) for row in rows]
+        return tenants
