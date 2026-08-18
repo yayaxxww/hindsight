@@ -142,6 +142,24 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
         </ul>
       </nav>
 
+      {/* User management (admin/superadmin only) — above the version divider */}
+      {(myRole === "admin" || myRole === "superadmin") && (
+        <div className="px-3 pb-1">
+          <Link
+            href={withBasePath("/users")}
+            className={cn(
+              "w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all",
+              "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              isCollapsed && "justify-center px-0"
+            )}
+            title={isCollapsed ? t("userManagement") : undefined}
+          >
+            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
+            {!isCollapsed && <span>{t("userManagement")}</span>}
+          </Link>
+        </div>
+      )}
+
       {/* Collapse/Expand button at bottom — kept as an explicit affordance
           alongside the ambient click-to-toggle on the aside chrome. */}
       <div className="p-3 border-t border-border">
@@ -177,22 +195,6 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
             </>
           )}
         </button>
-
-        {/* User management (admin/superadmin only) — at the very bottom */}
-        {(myRole === "admin" || myRole === "superadmin") && (
-          <Link
-            href={withBasePath("/users")}
-            className={cn(
-              "w-full flex items-center gap-3 px-4 py-3 mt-2 rounded-lg text-sm font-medium transition-all",
-              "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              isCollapsed && "justify-center px-0"
-            )}
-            title={isCollapsed ? t("userManagement") : undefined}
-          >
-            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
-            {!isCollapsed && <span>{t("userManagement")}</span>}
-          </Link>
-        )}
       </div>
     </aside>
   );
