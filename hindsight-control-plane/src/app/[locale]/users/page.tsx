@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -54,6 +55,7 @@ interface UserInfo {
 const ROLE_LEVELS: Record<string, number> = { member: 1, admin: 2, superadmin: 3 };
 
 export default function UsersPage() {
+  const t = useTranslations("users");
   const [me, setMe] = useState<UserInfo | null>(null);
   const [users, setUsers] = useState<UserInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,12 +128,12 @@ export default function UsersPage() {
     if (res.ok) {
       toast.success(
         role === "admin"
-          ? `已将 ${u.username} 提升为管理员`
-          : `已将 ${u.username} 降级为成员`
+          ? t("promoted", { username: u.username })
+          : t("demoted", { username: u.username })
       );
       load();
     } else {
-      toast.error(data?.detail || "操作失败");
+      toast.error(data?.detail || t("operationFailed"));
     }
   }
 
@@ -146,13 +148,13 @@ export default function UsersPage() {
       });
       const data = await res.json().catch(() => null);
       if (res.ok) {
-        toast.success(`已创建用户 ${newUsername}`);
+        toast.success(t("createdUser", { username: newUsername }));
         setNewUsername("");
         setNewPassword("");
         setCreateOpen(false);
         load();
       } else {
-        toast.error(data?.detail || "创建失败");
+        toast.error(data?.detail || t("operationFailed"));
       }
     } finally {
       setCreating(false);
@@ -173,11 +175,11 @@ export default function UsersPage() {
       );
       const data = await res.json().catch(() => null);
       if (res.ok) {
-        toast.success(`已重置 ${resetTarget.username} 的密码`);
+        toast.success(t("resetPasswordDone", { username: resetTarget.username }));
         setResetTarget(null);
         setResetPassword("");
       } else {
-        toast.error(data?.detail || "操作失败");
+        toast.error(data?.detail || t("operationFailed"));
       }
     } finally {
       setResetting(false);
@@ -191,15 +193,15 @@ export default function UsersPage() {
     );
     const data = await res.json().catch(() => null);
     if (res.ok) {
-      toast.success(`已重置 ${u.username} 的 Key：${data.api_key}`);
+      toast.success(t("resetKeyDone", { username: u.username, key: data.api_key }));
       if (u.username === me?.username) {
-        toast.warning("你的 Key 已变更，会话失效，即将重新登录");
+        toast.warning(t("keyRotatedSelf"));
         setTimeout(() => {
           window.location.href = withBasePath("/login");
         }, 2500);
       }
     } else {
-      toast.error(data?.detail || "操作失败");
+      toast.error(data?.detail || t("operationFailed"));
     }
   }
 
@@ -216,7 +218,7 @@ export default function UsersPage() {
       <div className="min-h-screen flex items-center justify-center">
         <Card className="w-full max-w-md">
           <CardContent className="p-8 text-center">
-            <p className="text-muted-foreground">无权访问，用户管理仅对管理员开放。</p>
+            <p className="text-muted-foreground">{t("denied")}</p>
           </CardContent>
         </Card>
       </div>
@@ -229,14 +231,14 @@ export default function UsersPage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold">用户管理</h1>
+            <h1 className="text-2xl font-bold">{t("title")}</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              管理用户角色与凭据
+              {t("subtitle")}
             </p>
           </div>
           <Button onClick={() => setCreateOpen(true)}>
             <UserPlus className="w-4 h-4 mr-2" />
-            新建用户
+            {t("createUser")}
           </Button>
         </div>
 
@@ -246,10 +248,10 @@ export default function UsersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>用户名</TableHead>
-                  <TableHead>角色</TableHead>
-                  <TableHead>空间（schema）</TableHead>
-                  <TableHead className="w-16 text-right">操作</TableHead>
+                  <TableHead>{t("username")}</TableHead>
+                  <TableHead>{t("role")}</TableHead>
+                  <TableHead>{t("schema")}</TableHead>
+                  <TableHead className="w-16 text-right">{t("actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -258,7 +260,7 @@ export default function UsersPage() {
                     <TableCell className="font-medium">
                       {u.username}
                       {u.username === me?.username && (
-                        <span className="ml-2 text-xs text-muted-foreground">（我）</span>
+                        <span className="ml-2 text-xs text-muted-foreground">{t("me")}</span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -276,10 +278,10 @@ export default function UsersPage() {
                           <Shield className="w-3 h-3" />
                         )}
                         {u.role === "superadmin"
-                          ? "超级管理员"
+                          ? t("superadmin")
                           : u.role === "admin"
-                            ? "管理员"
-                            : "成员"}
+                            ? t("admin")
+                            : t("member")}
                       </span>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-sm font-mono">
@@ -300,13 +302,13 @@ export default function UsersPage() {
                           {canManageRole(u) && u.role === "member" && (
                             <DropdownMenuItem onClick={() => changeRole(u, "admin")}>
                               <Shield className="w-4 h-4 mr-2" />
-                              提升权限
+                              {t("promote")}
                             </DropdownMenuItem>
                           )}
                           {canManageRole(u) && u.role === "admin" && (
                             <DropdownMenuItem onClick={() => changeRole(u, "member")}>
                               <RefreshCw className="w-4 h-4 mr-2" />
-                              降级权限
+                              {t("demote")}
                             </DropdownMenuItem>
                           )}
                           {canReset(u) && (
@@ -314,11 +316,11 @@ export default function UsersPage() {
                               <DropdownMenuSeparator />
                               <DropdownMenuItem onClick={() => setResetTarget(u)}>
                                 <KeyRound className="w-4 h-4 mr-2" />
-                                重置密码
+                                {t("resetPassword")}
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => resetUserKey(u)}>
                                 <RefreshCw className="w-4 h-4 mr-2" />
-                                重置 Key
+                                {t("resetKey")}
                               </DropdownMenuItem>
                             </>
                           )}
@@ -337,12 +339,12 @@ export default function UsersPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>新建用户</DialogTitle>
-            <DialogDescription>新用户将获得独立的空间（schema）。</DialogDescription>
+            <DialogTitle>{t("createUser")}</DialogTitle>
+            <DialogDescription>{t("createUserDescription")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={createUser} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">用户名</label>
+              <label className="text-sm font-medium">{t("username")}</label>
               <Input
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
@@ -351,24 +353,24 @@ export default function UsersPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">密码</label>
+              <label className="text-sm font-medium">{t("password")}</label>
               <Input
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="至少 8 位"
+                placeholder={t("passwordPlaceholder")}
                 required
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">角色</label>
+              <label className="text-sm font-medium">{t("role")}</label>
               <Select value={newRole} onValueChange={setNewRole}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="member">成员</SelectItem>
-                  <SelectItem value="admin">管理员</SelectItem>
+                  <SelectItem value="member">{t("member")}</SelectItem>
+                  <SelectItem value="admin">{t("admin")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -378,10 +380,10 @@ export default function UsersPage() {
                 variant="outline"
                 onClick={() => setCreateOpen(false)}
               >
-                取消
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={creating || !newUsername || !newPassword}>
-                {creating ? "创建中..." : "创建"}
+                {creating ? t("creating") : t("create")}
               </Button>
             </DialogFooter>
           </form>
@@ -392,25 +394,25 @@ export default function UsersPage() {
       <Dialog open={resetTarget !== null} onOpenChange={(open) => !open && setResetTarget(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>重置 {resetTarget?.username} 的密码</DialogTitle>
-            <DialogDescription>新密码至少 8 位，重置后旧密码立即失效。</DialogDescription>
+            <DialogTitle>{t("resetPasswordTitle", { username: resetTarget?.username ?? "" })}</DialogTitle>
+            <DialogDescription>{t("resetPasswordDescription")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <Input
               type="password"
               value={resetPassword}
               onChange={(e) => setResetPassword(e.target.value)}
-              placeholder="新密码（至少 8 位）"
+              placeholder={t("newPasswordPlaceholder")}
             />
             <DialogFooter>
               <Button variant="outline" onClick={() => setResetTarget(null)}>
-                取消
+                {t("cancel")}
               </Button>
               <Button
                 disabled={resetting || resetPassword.length < 8}
                 onClick={resetUserPassword}
               >
-                {resetting ? "重置中..." : "确认重置"}
+                {resetting ? t("resetting") : t("confirmReset")}
               </Button>
             </DialogFooter>
           </div>

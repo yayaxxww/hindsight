@@ -11,7 +11,6 @@ import {
   Database,
   FileText,
   Users,
-  Orbit,
   Network,
   ChevronLeft,
   ChevronRight,
@@ -69,7 +68,7 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
     { id: "recall" as NavItem, label: t("recall"), icon: Search },
     { id: "reflect" as NavItem, label: t("reflect"), icon: Sparkles },
     { id: "documents" as NavItem, label: t("documents"), icon: FileText },
-    { id: "entities" as NavItem, label: t("entities"), icon: Orbit },
+    { id: "entities" as NavItem, label: t("entities"), icon: Users },
     { id: "profile" as NavItem, label: tBank("bankConfiguration"), icon: Settings },
   ];
 
@@ -143,24 +142,6 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
         </ul>
       </nav>
 
-      {/* User management (admin/superadmin only) */}
-      {(myRole === "admin" || myRole === "superadmin") && (
-        <div className="px-3 pb-1">
-          <Link
-            href={withBasePath("/users")}
-            className={cn(
-              "w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all",
-              "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              isCollapsed && "justify-center px-0"
-            )}
-            title={isCollapsed ? "用户管理" : undefined}
-          >
-            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
-            {!isCollapsed && <span>用户管理</span>}
-          </Link>
-        </div>
-      )}
-
       {/* Collapse/Expand button at bottom — kept as an explicit affordance
           alongside the ambient click-to-toggle on the aside chrome. */}
       <div className="p-3 border-t border-border">
@@ -196,6 +177,22 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
             </>
           )}
         </button>
+
+        {/* User management (admin/superadmin only) — at the very bottom */}
+        {(myRole === "admin" || myRole === "superadmin") && (
+          <Link
+            href={withBasePath("/users")}
+            className={cn(
+              "w-full flex items-center gap-3 px-4 py-3 mt-2 rounded-lg text-sm font-medium transition-all",
+              "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              isCollapsed && "justify-center px-0"
+            )}
+            title={isCollapsed ? t("userManagement") : undefined}
+          >
+            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
+            {!isCollapsed && <span>{t("userManagement")}</span>}
+          </Link>
+        )}
       </div>
     </aside>
   );
