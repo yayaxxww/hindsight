@@ -1907,6 +1907,7 @@
     "newKeyDescription": "This key is shown only once. Copy and store it securely; the previous key is invalidated immediately.",
     "copyKey": "Copy",
     "keyCopied": "Key copied",
-    "done": "Done"
+    "done": "Done",
+    "apiKey": "API Key"
   }
 }

@@ -1907,6 +1907,7 @@
     "newKeyDescription": "Dieser Schlüssel wird nur einmal angezeigt. Kopieren Sie ihn sofort; der alte Schlüssel ist sofort ungültig.",
     "copyKey": "Kopieren",
     "keyCopied": "Schlüssel kopiert",
-    "done": "Fertig"
+    "done": "Fertig",
+    "apiKey": "API-Schlüssel"
   }
 }

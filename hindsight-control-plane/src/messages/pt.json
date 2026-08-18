@@ -1907,6 +1907,7 @@
     "newKeyDescription": "Esta chave é exibida apenas uma vez. Copie e guarde com segurança; a anterior é invalidada imediatamente.",
     "copyKey": "Copiar",
     "keyCopied": "Chave copiada",
-    "done": "Concluído"
+    "done": "Concluído",
+    "apiKey": "Chave API"
   }
 }

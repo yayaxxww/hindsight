@@ -57,6 +57,7 @@ class UserInfoResponse(BaseModel):
     username: str
     role: str
     schema_name: str
+    api_key: str | None = None
 
 
 class UpdateRoleRequest(BaseModel):
@@ -199,7 +200,7 @@ class UserAuthExtension(HttpExtension):
             pool = await get_pool()
             async with pool.acquire() as conn:
                 row = await conn.fetchrow(
-                    f"SELECT username, role, schema_name "
+                    f"SELECT username, role, schema_name, api_key "
                     f"FROM {self.schema}.users WHERE api_key = $1",
                     api_key,
                 )
@@ -225,7 +226,7 @@ class UserAuthExtension(HttpExtension):
             pool = await get_pool()
             async with pool.acquire() as conn:
                 rows = await conn.fetch(
-                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    f"SELECT username, role, schema_name, api_key FROM {self.schema}.users "
                     "ORDER BY username"
                 )
             return [UserInfoResponse(**dict(r)) for r in rows]
@@ -246,7 +247,7 @@ class UserAuthExtension(HttpExtension):
             pool = await get_pool()
             async with pool.acquire() as conn:
                 target = await conn.fetchrow(
-                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    f"SELECT username, role, schema_name, api_key FROM {self.schema}.users "
                     "WHERE username = $1",
                     username,
                 )
@@ -286,7 +287,7 @@ class UserAuthExtension(HttpExtension):
             pool = await get_pool()
             async with pool.acquire() as conn:
                 target = await conn.fetchrow(
-                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    f"SELECT username, role, schema_name, api_key FROM {self.schema}.users "
                     "WHERE username = $1",
                     username,
                 )
@@ -324,7 +325,7 @@ class UserAuthExtension(HttpExtension):
             pool = await get_pool()
             async with pool.acquire() as conn:
                 target = await conn.fetchrow(
-                    f"SELECT username, role, schema_name FROM {self.schema}.users "
+                    f"SELECT username, role, schema_name, api_key FROM {self.schema}.users "
                     "WHERE username = $1",
                     username,
                 )

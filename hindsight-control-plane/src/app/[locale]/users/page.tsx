@@ -54,9 +54,17 @@ interface UserInfo {
   username: string;
   role: string;
   schema_name: string;
+  api_key?: string | null;
 }
 
 const ROLE_LEVELS: Record<string, number> = { member: 1, admin: 2, superadmin: 3 };
+
+// Show a masked key like "hk_3Lk7...9tE2" in the table; copy uses the full value.
+function maskKey(key?: string | null): string {
+  if (!key) return "—";
+  if (key.length <= 12) return key;
+  return `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
 
 export default function UsersPage() {
   const t = useTranslations("users");
@@ -223,13 +231,44 @@ export default function UsersPage() {
     }
   }
 
+  // Copy with clipboard API; fall back to execCommand for non-secure
+  // contexts (plain http, where navigator.clipboard is unavailable).
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+
   async function copyKey() {
     if (!newKey) return;
-    try {
-      await navigator.clipboard.writeText(newKey.key);
+    if (await copyText(newKey.key)) {
       setCopied(true);
       toast.success(t("keyCopied"));
-    } catch {
+    } else {
+      toast.error(t("operationFailed"));
+    }
+  }
+
+  async function copyUserKey(u: UserInfo) {
+    if (!u.api_key) return;
+    if (await copyText(u.api_key)) {
+      toast.success(t("keyCopied"));
+    } else {
       toast.error(t("operationFailed"));
     }
   }
@@ -282,6 +321,7 @@ export default function UsersPage() {
                             <TableHead>{t("username")}</TableHead>
                             <TableHead>{t("role")}</TableHead>
                             <TableHead>{t("schema")}</TableHead>
+                            <TableHead>{t("apiKey")}</TableHead>
                             <TableHead className="w-16 text-right">{t("actions")}</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -319,6 +359,24 @@ export default function UsersPage() {
                               </TableCell>
                               <TableCell className="text-muted-foreground text-sm font-mono">
                                 {u.schema_name}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center gap-1.5">
+                                  <code className="font-mono text-xs text-muted-foreground">
+                                    {maskKey(u.api_key)}
+                                  </code>
+                                  {u.api_key && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6"
+                                      onClick={() => copyUserKey(u)}
+                                      title={t("copyKey")}
+                                    >
+                                      <Copy className="h-3 w-3" />
+                                    </Button>
+                                  )}
+                                </div>
                               </TableCell>
                               <TableCell className="text-right">
                                 <DropdownMenu>

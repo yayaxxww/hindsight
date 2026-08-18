@@ -1907,6 +1907,7 @@
     "newKeyDescription": "이 키는 한 번만 표시됩니다. 즉시 복사하여 저장하세요. 이전 키는 즉시 무효화됩니다.",
     "copyKey": "복사",
     "keyCopied": "키가 복사되었습니다",
-    "done": "완료"
+    "done": "완료",
+    "apiKey": "API 키"
   }
 }

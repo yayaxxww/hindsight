@@ -1907,6 +1907,7 @@
     "newKeyDescription": "此 Key 仅显示一次，请立即复制保存；旧 Key 已立即失效。",
     "copyKey": "复制",
     "keyCopied": "Key 已复制",
-    "done": "完成"
+    "done": "完成",
+    "apiKey": "Key"
   }
 }
