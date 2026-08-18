@@ -25,7 +25,7 @@ import hashlib
 import hmac
 import secrets
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from hindsight_api.config import get_config
@@ -39,6 +39,7 @@ _PBKDF2_ITERATIONS = 100_000
 class RegisterRequest(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=8, max_length=256)
+    role: str = Field(default="member", pattern="^(member|admin)$")
 
 
 class LoginRequest(BaseModel):
@@ -88,7 +89,14 @@ class UserAuthExtension(HttpExtension):
         router = APIRouter(prefix="/auth", tags=["User Auth"])
 
         @router.post("/register", response_model=AuthResponse, status_code=201)
-        async def register(body: RegisterRequest) -> AuthResponse:
+        async def register(body: RegisterRequest, request: Request) -> AuthResponse:
+            # Admin-only: the caller must present an API key whose role is
+            # 'admin'. Open self-registration is intentionally NOT supported.
+            auth = request.headers.get("Authorization", "")
+            caller_key = auth[7:].strip() if auth.startswith("Bearer ") else ""
+            if not caller_key:
+                raise HTTPException(status_code=403, detail="Admin API key required")
+
             get_pool = getattr(memory, "_get_pool", None)
             if get_pool is None:
                 raise HTTPException(status_code=500, detail="Pool unavailable")
@@ -100,6 +108,13 @@ class UserAuthExtension(HttpExtension):
             password_hash = hash_password(body.password)
 
             async with pool.acquire() as conn:
+                caller = await conn.fetchrow(
+                    f"SELECT role FROM {self.schema}.users WHERE api_key = $1",
+                    caller_key,
+                )
+                if caller is None or caller["role"] != "admin":
+                    raise HTTPException(status_code=403, detail="Admin role required")
+
                 existing = await conn.fetchval(
                     f"SELECT 1 FROM {self.schema}.users WHERE username = $1",
                     body.username,
@@ -111,7 +126,7 @@ class UserAuthExtension(HttpExtension):
                     f"INSERT INTO {self.schema}.users "
                     "(id, username, password_hash, api_key, schema_name, role) "
                     "VALUES ($1, $2, $3, $4, $5, $6)",
-                    user_id, body.username, password_hash, api_key, schema_name, "member",
+                    user_id, body.username, password_hash, api_key, schema_name, body.role,
                 )
 
             return AuthResponse(username=body.username, api_key=api_key, schema_name=schema_name)
