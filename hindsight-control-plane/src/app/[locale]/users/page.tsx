@@ -51,7 +51,7 @@ interface UserInfo {
   schema_name: string;
 }
 
-const ROLE_LEVELS: Record<string, number> = { member: 1, admin: 2 };
+const ROLE_LEVELS: Record<string, number> = { member: 1, admin: 2, superadmin: 3 };
 
 export default function UsersPage() {
   const [me, setMe] = useState<UserInfo | null>(null);
@@ -99,7 +99,12 @@ export default function UsersPage() {
     load();
   }, [load]);
 
-  const isAdmin = me?.role === "admin";
+  const isAdmin = me?.role === "admin" || me?.role === "superadmin";
+  const isSuperAdmin = me?.role === "superadmin";
+
+  // Role management: superadmin only.
+  const canManageRole = (u: UserInfo) =>
+    isSuperAdmin && u.username !== me?.username && u.role !== "superadmin";
 
   // Password/key reset: yourself, or anyone with a strictly lower role.
   const canReset = (u: UserInfo) => {
@@ -260,13 +265,21 @@ export default function UsersPage() {
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
-                          u.role === "admin"
-                            ? "bg-primary/10 text-primary"
-                            : "bg-muted text-muted-foreground"
+                          u.role === "superadmin"
+                            ? "bg-primary text-white"
+                            : u.role === "admin"
+                              ? "bg-primary/10 text-primary"
+                              : "bg-muted text-muted-foreground"
                         )}
                       >
-                        {u.role === "admin" && <Shield className="w-3 h-3" />}
-                        {u.role === "admin" ? "管理员" : "成员"}
+                        {(u.role === "admin" || u.role === "superadmin") && (
+                          <Shield className="w-3 h-3" />
+                        )}
+                        {u.role === "superadmin"
+                          ? "超级管理员"
+                          : u.role === "admin"
+                            ? "管理员"
+                            : "成员"}
                       </span>
                     </TableCell>
                     <TableCell className="text-muted-foreground text-sm font-mono">
@@ -284,13 +297,13 @@ export default function UsersPage() {
                             {u.username}
                           </DropdownMenuLabel>
                           <DropdownMenuSeparator />
-                          {u.role === "member" && (
+                          {canManageRole(u) && u.role === "member" && (
                             <DropdownMenuItem onClick={() => changeRole(u, "admin")}>
                               <Shield className="w-4 h-4 mr-2" />
                               提升权限
                             </DropdownMenuItem>
                           )}
-                          {u.role === "admin" && u.username !== me?.username && (
+                          {canManageRole(u) && u.role === "admin" && (
                             <DropdownMenuItem onClick={() => changeRole(u, "member")}>
                               <RefreshCw className="w-4 h-4 mr-2" />
                               降级权限

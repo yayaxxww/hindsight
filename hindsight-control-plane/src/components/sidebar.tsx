@@ -11,13 +11,16 @@ import {
   Database,
   FileText,
   Users,
+  Orbit,
   Network,
   ChevronLeft,
   ChevronRight,
   Settings,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { withBasePath } from "@/lib/base-path";
 import { client } from "@/lib/api";
 
 type NavItem =
@@ -41,12 +44,18 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
   const { currentBank } = useBank();
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [apiVersion, setApiVersion] = useState<string | null>(null);
+  // Current user's role: admin/superadmin see the user-management entry.
+  const [myRole, setMyRole] = useState<string | null>(null);
 
   useEffect(() => {
     client
       .getVersion()
       .then((v) => setApiVersion(v.api_version))
       .catch(() => setApiVersion(null));
+    fetch(withBasePath("/api/auth/me"))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setMyRole(d.role))
+      .catch(() => {});
   }, []);
 
   if (!currentBank) {
@@ -60,7 +69,7 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
     { id: "recall" as NavItem, label: t("recall"), icon: Search },
     { id: "reflect" as NavItem, label: t("reflect"), icon: Sparkles },
     { id: "documents" as NavItem, label: t("documents"), icon: FileText },
-    { id: "entities" as NavItem, label: t("entities"), icon: Users },
+    { id: "entities" as NavItem, label: t("entities"), icon: Orbit },
     { id: "profile" as NavItem, label: tBank("bankConfiguration"), icon: Settings },
   ];
 
@@ -133,6 +142,24 @@ export function Sidebar({ currentTab, onTabChange }: SidebarProps) {
           })}
         </ul>
       </nav>
+
+      {/* User management (admin/superadmin only) */}
+      {(myRole === "admin" || myRole === "superadmin") && (
+        <div className="px-3 pb-1">
+          <Link
+            href={withBasePath("/users")}
+            className={cn(
+              "w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all",
+              "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              isCollapsed && "justify-center px-0"
+            )}
+            title={isCollapsed ? "用户管理" : undefined}
+          >
+            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
+            {!isCollapsed && <span>用户管理</span>}
+          </Link>
+        </div>
+      )}
 
       {/* Collapse/Expand button at bottom — kept as an explicit affordance
           alongside the ambient click-to-toggle on the aside chrome. */}
